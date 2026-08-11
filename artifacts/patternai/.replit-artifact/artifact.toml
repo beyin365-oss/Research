@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "PatternAI"
+description = "A full-stack AI productivity workspace that learns structure, writing style, formatting, depth, and reasoning patterns from user-provided examples, then creates original work on new topics without copying source content."
+version = "1.0.0"
+id = "artifacts/patternai"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25806
+
+[services.development]
+run = "pnpm --filter @workspace/patternai run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/patternai", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/patternai/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25806"
+BASE_PATH = "/"
