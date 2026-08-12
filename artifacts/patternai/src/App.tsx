@@ -1,62 +1,257 @@
-import { type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { ClerkProvider, SignIn, SignUp, useAuth, useClerk, useUser } from '@clerk/react';
+import { publishableKeyFromHost } from '@clerk/react/internal';
+import { shadcn } from '@clerk/themes';
+import {
+  ArrowRight, BookOpen, BrainCircuit, Check, ChevronRight, CircleHelp, Clock3, Copy, Download,
+  FileText, FolderOpen, Gauge, Layers3, LoaderCircle, LockKeyhole, Menu, MoreHorizontal,
+  PenLine, Plus, Save, Search, Settings2, Sparkles, Target, Trash2, UploadCloud, WandSparkles,
+  X, Zap,
+} from 'lucide-react';
+import {
+  type Dashboard, type GeneratedDocument, type LearningSession, type LearningSessionDetail,
+  type PatternProfile, type ExampleDocument, type SectionActionInputAction,
+  useGetDashboard, useListSessions, useCreateSession, useGetSession, useAddExample,
+  useAnalyzeSession, useListProfiles, useUpdateProfile, useSaveProfile, useListGenerations,
+  useCreateGeneration, useUpdateGeneration, useApplySectionAction, useRequestUploadUrl,
+  getGetDashboardQueryKey, getListSessionsQueryKey, getGetSessionQueryKey, getListProfilesQueryKey,
+  getListGenerationsQueryKey,
+} from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import NotFound from '@/pages/not-found';
-import {
-  Route,
-  Switch,
-  useLocation,
-  Router as WouterRouter,
-} from 'wouter';
+import { Link, Redirect, Route, Switch, Router as WouterRouter, useLocation, useParams } from 'wouter';
 
 const queryClient = new QueryClient();
+const clerkPubKey = publishableKeyFromHost(window.location.hostname, import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const stripBase = (path: string) => basePath && path.startsWith(basePath) ? path.slice(basePath.length) || '/' : path;
 
-function Home() {
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-900">
-          Replit Agent is building...
-        </h1>
-        <p className="mt-2 text-sm text-gray-600">
-          Your app will appear here once it's ready.
-        </p>
-      </div>
-    </div>
-  );
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: '#ee7558',
+    colorForeground: '#252936',
+    colorMutedForeground: '#777a7d',
+    colorDanger: '#b64e36',
+    colorBackground: '#f8f4ea',
+    colorInput: '#fffaf0',
+    colorInputForeground: '#252936',
+    colorNeutral: '#cfc9bb',
+    fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+    borderRadius: '0.65rem',
+  },
+  elements: {
+    rootBox: 'w-full flex justify-center',
+    cardBox: 'bg-[#f8f4ea] rounded-2xl w-[440px] max-w-full overflow-hidden',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: 'text-[#252936] font-display',
+    headerSubtitle: 'text-[#777a7d]',
+    socialButtonsBlockButtonText: 'text-[#252936]',
+    formFieldLabel: 'text-[#252936]',
+    footerActionLink: 'text-[#ee7558]',
+    footerActionText: 'text-[#777a7d]',
+    dividerText: 'text-[#969a9f]',
+    identityPreviewEditButton: 'text-[#ee7558]',
+    formFieldSuccessText: 'text-[#55754c]',
+    alertText: 'text-[#b64e36]',
+    logoBox: 'mb-3',
+    logoImage: 'max-h-9',
+    socialButtonsBlockButton: 'border-[#cfc9bb] bg-[#fffaf0] hover:bg-[#ebe5d8]',
+    formButtonPrimary: 'bg-[#ee7558] hover:bg-[#d9654c]',
+    formFieldInput: 'border-[#cfc9bb] bg-[#fffaf0] text-[#252936]',
+    footerAction: 'bg-transparent',
+    dividerLine: 'bg-[#ded9cb]',
+    alert: 'border-[#edc8bb] bg-[#fff4ef]',
+    otpCodeFieldInput: 'border-[#cfc9bb] bg-[#fffaf0]',
+    formFieldRow: 'mb-4',
+    main: 'px-6 py-7',
+  },
+};
+
+if (!clerkPubKey) {
+  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY');
 }
 
-function Router() {
-  return (
-    // Keep a shared shell (sidebar, navbar) outside the boundary so it
-    // survives a page crash.
-    <RoutedErrorBoundary>
-      <Switch>
-        <Route path="/" component={Home} />
-        <Route component={NotFound} />
-      </Switch>
-    </RoutedErrorBoundary>
-  );
+function Logo({ light = false }: { light?: boolean }) {
+  return <Link href="/" className={`flex items-center gap-2.5 font-semibold tracking-[-.03em] ${light ? 'text-[#f8f3e8]' : ''}`} data-testid="link-logo">
+    <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[#ee7558] text-[#fffaf0] shadow-[3px_3px_0_hsl(225_21%_19%/.2)]"><span className="text-lg font-display italic">p</span></span>
+    <span className="text-[17px]">pattern<span className="text-[#ee7558]">ai</span></span>
+  </Link>;
 }
 
-function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+const nav = [
+  { href: '/dashboard', label: 'Overview', icon: Gauge },
+  { href: '/sessions', label: 'Learning sessions', icon: Layers3 },
+  { href: '/profiles', label: 'Pattern profiles', icon: BrainCircuit },
+  { href: '/generate', label: 'Create new work', icon: WandSparkles },
+  { href: '/documents', label: 'Generated work', icon: FileText },
+];
+
+function Shell({ children }: { children: ReactNode }) {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
   const [location] = useLocation();
-  return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
+  const [mobileOpen, setMobileOpen] = useState(false);
+  if (!isLoaded) return <Loading label="Loading your account"/>;
+  if (!isSignedIn) return <Redirect to="/sign-in"/>;
+  const active = (href: string) => location === href || (href !== '/dashboard' && location.startsWith(href));
+  return <div className="grain min-h-[100dvh] bg-[#f3efe4] text-[#252936]">
+    <aside className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col bg-[#252936] px-4 py-5 text-[#f3efe4] transition-transform md:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="flex items-center justify-between px-2"><Logo light /><button className="md:hidden" onClick={() => setMobileOpen(false)} aria-label="Close navigation" data-testid="button-close-nav"><X size={19}/></button></div>
+      <div className="mt-12 px-2 text-[10px] font-code uppercase tracking-[.2em] text-[#969a9f]">Workspace</div>
+      <nav className="mt-3 space-y-1">{nav.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMobileOpen(false)} className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] ${active(href) ? 'bg-[#ee7558] text-[#fffaf0]' : 'text-[#bdc0bd] hover:bg-[#30323d] hover:text-[#f3efe4]'}`} data-testid={`link-nav-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={17} strokeWidth={active(href) ? 2.3 : 1.7}/><span>{label}</span>{href === '/generate' && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#c9d9ae]"/>}</Link>)}</nav>
+      <div className="mt-auto">
+        <div className="mb-5 rounded-xl border border-[#41434b] bg-[#2d303a] p-3.5">
+          <div className="mb-2 flex items-center gap-2 text-[#c9d9ae]"><Sparkles size={15}/><span className="text-[11px] font-semibold">PatternAI guide</span></div>
+          <p className="text-[11px] leading-relaxed text-[#aeb0b0]">Teach the method, not just the words. Three examples make a strong first profile.</p>
+          <Link href="/sessions" className="mt-3 flex items-center gap-1 text-[11px] font-semibold text-[#f3efe4]" data-testid="link-guide">Start a session <ArrowRight size={12}/></Link>
+        </div>
+        <Link href="/settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] ${active('/settings') ? 'bg-[#30323d]' : 'text-[#bdc0bd] hover:bg-[#30323d]'}`} data-testid="link-settings"><Settings2 size={17}/><span>Settings</span></Link>
+         <div className="mt-4 flex items-center gap-2.5 border-t border-[#41434b] px-2 pt-4"><div className="grid h-7 w-7 place-items-center rounded-full bg-[#c9d9ae] text-[11px] font-bold text-[#252936]">{(user?.firstName?.[0] || user?.emailAddresses[0]?.emailAddress?.[0] || 'P').toUpperCase()}</div><div className="min-w-0"><p className="truncate text-[12px] font-semibold">{user?.fullName || user?.primaryEmailAddress?.emailAddress || 'PatternAI user'}</p><p className="truncate text-[10px] text-[#969a9f]">{user?.primaryEmailAddress?.emailAddress || 'Personal workspace'}</p></div><AccountMenu /></div>
+      </div>
+    </aside>
+    {mobileOpen && <button className="fixed inset-0 z-30 bg-[#252936]/35 md:hidden" onClick={() => setMobileOpen(false)} aria-label="Close navigation overlay" data-testid="button-overlay"/>}
+    <main className="min-h-[100dvh] md:pl-[252px]"><header className="sticky top-0 z-20 flex h-[62px] items-center justify-between border-b border-[#ded9cb] bg-[#f3efe4]/90 px-5 backdrop-blur md:px-10"><button className="md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation" data-testid="button-open-nav"><Menu size={20}/></button><div className="hidden text-[11px] font-code uppercase tracking-[.16em] text-[#969a9f] md:block">{location === '/dashboard' ? 'Workspace / Overview' : `Workspace / ${location.slice(1).replaceAll('/', ' / ')}`}</div><div className="flex items-center gap-3"><button className="text-[#6b6e73] hover:text-[#252936]" aria-label="Search" data-testid="button-search"><Search size={18}/></button><div className="h-5 w-px bg-[#ded9cb]"/><span className="hidden text-[11px] text-[#777a7d] sm:block">Mar 07, 2025</span></div></header><div className="mx-auto max-w-[1360px] px-5 py-8 md:px-10 md:py-10">{children}</div></main>
+  </div>;
 }
 
-function App() {
-  return (
+function AccountMenu() {
+  const { signOut } = useClerk();
+  return <button className="ml-auto text-[#969a9f] hover:text-[#f3efe4]" onClick={() => signOut({ redirectUrl: basePath || '/' })} aria-label="Sign out" data-testid="button-account-menu"><MoreHorizontal size={17}/></button>;
+}
+
+function Button({ children, variant = 'dark', className = '', ...props }: { children: ReactNode; variant?: 'dark'|'accent'|'quiet'|'outline'; className?: string; [key: string]: any }) {
+  const styles = { dark: 'bg-[#252936] text-[#fffaf0] hover:bg-[#343743]', accent: 'bg-[#ee7558] text-[#fffaf0] hover:bg-[#d9654c]', quiet: 'bg-transparent text-[#62656b] hover:bg-[#e8e2d5]', outline: 'border border-[#cfc9bb] text-[#44474d] hover:border-[#252936] hover:bg-[#ebe5d8]' };
+  return <button className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[12px] font-semibold shadow-sm ${styles[variant]} ${className}`} {...props}>{children}</button>;
+}
+function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral'|'green'|'orange'|'dark' }) {
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${tone === 'green' ? 'bg-[#dfead0] text-[#52704b]' : tone === 'orange' ? 'bg-[#fae0d4] text-[#b64e36]' : tone === 'dark' ? 'bg-[#343743] text-[#dedbd2]' : 'bg-[#e8e2d5] text-[#6b6e73]'}`}>{children}</span>;
+}
+function PageTitle({ eyebrow, title, description, action }: { eyebrow: string; title: ReactNode; description?: string; action?: ReactNode }) {
+  return <div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-code uppercase tracking-[.2em] text-[#ee7558]"><span className="h-px w-5 bg-[#ee7558]"/>{eyebrow}</div><h1 className="font-display text-[42px] leading-[.95] tracking-[-.035em] md:text-[54px]">{title}</h1>{description && <p className="mt-3 max-w-xl text-[13px] leading-relaxed text-[#777a7d]">{description}</p>}</div>{action}</div>;
+}
+function Loading({ label = 'Loading your workspace' }: { label?: string }) { return <div className="space-y-3" data-testid="status-loading"><div className="skeleton h-28 rounded-xl"/><div className="grid gap-3 md:grid-cols-3"><div className="skeleton h-32 rounded-xl"/><div className="skeleton h-32 rounded-xl"/><div className="skeleton h-32 rounded-xl"/></div><p className="pt-2 text-center text-[11px] text-[#969a9f]">{label}</p></div>; }
+function Empty({ icon: Icon, title, text, action }: { icon: typeof FileText; title: string; text: string; action?: ReactNode }) { return <div className="flex min-h-[250px] flex-col items-center justify-center rounded-xl border border-dashed border-[#cfc9bb] bg-[#f8f4ea] px-5 text-center" data-testid="empty-state"><div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[#e8e2d5] text-[#ee7558]"><Icon size={21}/></div><h3 className="font-display text-2xl">{title}</h3><p className="mt-2 max-w-sm text-[12px] leading-relaxed text-[#777a7d]">{text}</p>{action && <div className="mt-5">{action}</div>}</div>; }
+function ErrorState({ retry }: { retry?: () => void }) { return <div className="rounded-xl border border-[#edc8bb] bg-[#fff4ef] p-6 text-center" data-testid="status-error"><CircleHelp className="mx-auto mb-2 text-[#ee7558]" size={22}/><p className="text-sm font-semibold">We couldn't load this view</p><p className="mt-1 text-xs text-[#8c7068]">Try again, or return to the overview.</p>{retry && <Button onClick={retry} variant="outline" className="mt-4" data-testid="button-retry">Try again</Button>}</div>; }
+
+function Landing() {
+  return <div className="min-h-[100dvh] overflow-hidden bg-[#252936] text-[#f3efe4]">
+    <nav className="mx-auto flex max-w-[1240px] items-center justify-between px-6 py-6 md:px-10"><Logo light/><div className="hidden items-center gap-8 text-[12px] text-[#b7b8b5] md:flex"><a href="#method" data-testid="link-method">The method</a><a href="#workspace" data-testid="link-workspace">Workspace</a><a href="#principles" data-testid="link-principles">Principles</a></div><Link href="/sign-in" className="rounded-lg border border-[#565861] px-4 py-2 text-[12px] font-semibold hover:border-[#ee7558] hover:text-[#ee7558]" data-testid="link-sign-in">Sign in</Link></nav>
+    <section className="relative mx-auto max-w-[1240px] px-6 pb-24 pt-16 md:px-10 md:pb-36 md:pt-28"><div className="pointer-events-none absolute -right-16 top-4 h-[520px] w-[520px] rounded-full border border-[#4b4d56]/70 md:h-[700px] md:w-[700px]"><div className="absolute inset-12 rounded-full border border-dashed border-[#4b4d56]/70"/><div className="absolute inset-28 rounded-full border border-[#ee7558]/45"/><div className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ee7558] shadow-[0_0_0_14px_#ee755820]"/></div><div className="relative max-w-[710px] reveal"><div className="mb-7 flex items-center gap-2 text-[10px] font-code uppercase tracking-[.24em] text-[#c9d9ae]"><span className="h-px w-8 bg-[#c9d9ae]"/>A workspace for thinking in patterns</div><h1 className="font-display text-[68px] leading-[.86] tracking-[-.04em] md:text-[110px]">Teach it how<br/><em className="text-[#ee7558]">you think.</em></h1><p className="mt-8 max-w-[485px] text-[16px] leading-relaxed text-[#c1c2bd]">PatternAI studies the structure behind your best work — then helps you make something genuinely new.</p><div className="mt-9 flex flex-wrap items-center gap-3"><Link href="/sign-up" className="inline-flex items-center gap-2 rounded-lg bg-[#ee7558] px-5 py-3 text-[12px] font-bold text-[#fffaf0] hover:bg-[#d9654c]" data-testid="link-start-free">Start building <ArrowRight size={15}/></Link><a href="#method" className="inline-flex items-center gap-2 rounded-lg border border-[#565861] px-5 py-3 text-[12px] font-semibold text-[#d1d1ca] hover:border-[#c9d9ae]" data-testid="link-see-how">See how it works <ChevronRight size={14}/></a></div></div></section>
+    <section id="method" className="border-y border-[#3f414b] bg-[#2b2e38] px-6 py-20 md:px-10 md:py-28"><div className="mx-auto grid max-w-[1240px] gap-14 md:grid-cols-[.8fr_1.2fr]"><div><p className="font-code text-[10px] uppercase tracking-[.2em] text-[#ee7558]">01 / The distinction</p><h2 className="mt-5 max-w-md font-display text-[48px] leading-[.92] tracking-[-.03em] md:text-[68px]">Source is not<br/><em className="text-[#c9d9ae]">style.</em></h2></div><div className="grid gap-4 md:grid-cols-3"><div className="border-t border-[#555760] pt-4"><span className="font-code text-[10px] text-[#ee7558]">SOURCE</span><h3 className="mt-8 text-[20px]">Your examples</h3><p className="mt-3 text-[12px] leading-relaxed text-[#aeb0b0]">The work you trust. Essays, reports, briefs — the raw material.</p></div><div className="border-t border-[#555760] pt-4"><span className="font-code text-[10px] text-[#c9d9ae]">PATTERN</span><h3 className="mt-8 text-[20px]">The learned profile</h3><p className="mt-3 text-[12px] leading-relaxed text-[#aeb0b0]">A living map of structure, voice, rigor, and reasoning.</p></div><div className="border-t border-[#555760] pt-4"><span className="font-code text-[10px] text-[#f3efe4]">NEW WORK</span><h3 className="mt-8 text-[20px]">Your next idea</h3><p className="mt-3 text-[12px] leading-relaxed text-[#aeb0b0]">Original output with the method carried forward — not the words.</p></div></div></div></section>
+    <section id="workspace" className="mx-auto max-w-[1240px] px-6 py-20 md:px-10 md:py-28"><div className="grid items-center gap-12 md:grid-cols-[1.1fr_.9fr]"><div><p className="font-code text-[10px] uppercase tracking-[.2em] text-[#c9d9ae]">02 / A quiet instrument</p><h2 className="mt-5 font-display text-[52px] leading-[.9] md:text-[78px]">Make the invisible<br/><em className="text-[#ee7558]">editable.</em></h2><p className="mt-6 max-w-md text-[14px] leading-relaxed text-[#bbbdb8]">Every profile is transparent. See exactly what the system learned, tune the edges, and keep authorship in your hands.</p></div><div className="relative rounded-2xl border border-[#4b4d56] bg-[#30333e] p-4 shadow-2xl"><div className="rounded-xl bg-[#f3efe4] p-5 text-[#252936]"><div className="flex items-center justify-between border-b border-[#ded9cb] pb-4"><span className="font-code text-[9px] uppercase tracking-[.15em] text-[#ee7558]">Pattern profile / 04</span><span className="text-[10px] text-[#777a7d]">editable</span></div><h3 className="mt-5 font-display text-3xl">The clear-eyed brief</h3><div className="mt-5 grid gap-3 text-[10px] sm:grid-cols-2"><div className="rounded-lg bg-[#e8e2d5] p-3"><b>Structure</b><p className="mt-1 text-[#777a7d]">Claim → evidence → implication</p></div><div className="rounded-lg bg-[#dfead0] p-3"><b>Depth</b><p className="mt-1 text-[#52704b]">Context before conviction</p></div><div className="rounded-lg bg-[#fae0d4] p-3"><b>Voice</b><p className="mt-1 text-[#b64e36]">Precise, warm, unsentimental</p></div><div className="rounded-lg bg-[#e8e2d5] p-3"><b>Reasoning</b><p className="mt-1 text-[#777a7d]">Name the tradeoff</p></div></div></div></div></div></section>
+    <section id="principles" className="border-t border-[#3f414b] px-6 py-16 md:px-10"><div className="mx-auto flex max-w-[1240px] flex-col items-start justify-between gap-7 md:flex-row md:items-end"><div><p className="font-code text-[10px] uppercase tracking-[.2em] text-[#ee7558]">03 / Begin with intent</p><h2 className="mt-4 max-w-lg font-display text-[44px] leading-[.95]">Bring the work<br/><em className="text-[#c9d9ae]">worth studying.</em></h2></div><Link href="/sign-up" className="group flex items-center gap-3 text-[13px] font-semibold" data-testid="link-create-account">Create your workspace <span className="grid h-8 w-8 place-items-center rounded-full bg-[#ee7558] transition-transform group-hover:translate-x-1"><ArrowRight size={15}/></span></Link></div></section>
+    <footer className="mx-auto flex max-w-[1240px] justify-between border-t border-[#3f414b] px-6 py-7 text-[10px] text-[#85878b] md:px-10"><span>© 2025 PatternAI</span><span className="font-code uppercase tracking-[.16em]">Structure, made visible.</span></footer>
+  </div>;
+}
+
+function DashboardPage() {
+  const q = useGetDashboard();
+  if (q.isLoading) return <Loading/>;
+  if (q.isError) return <ErrorState retry={() => q.refetch()}/>;
+  const d = q.data as Dashboard | undefined;
+  const stats = [{ label: 'Learning sessions', value: d?.sessions ?? 0, icon: Layers3, accent: 'bg-[#dfead0]' }, { label: 'Source examples', value: d?.examples ?? 0, icon: BookOpen, accent: 'bg-[#fae0d4]' }, { label: 'Pattern profiles', value: d?.profiles ?? 0, icon: BrainCircuit, accent: 'bg-[#e7e4d9]' }, { label: 'Original works', value: d?.generations ?? 0, icon: FileText, accent: 'bg-[#dce7e7]' }];
+  return <div className="reveal"><PageTitle eyebrow="Good morning, Ari" title={<>A place to <em className="font-display text-[#ee7558]">think</em> clearly.</>} description="Your patterns are the compounding asset. Keep learning, keep making." action={<Link href="/generate" className="inline-flex items-center gap-2 rounded-lg bg-[#ee7558] px-4 py-2.5 text-[12px] font-bold text-[#fffaf0] hover:bg-[#d9654c]" data-testid="link-new-work"><Plus size={15}/> New work</Link>}/>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.map(({ label, value, icon: Icon, accent }, i) => <div key={label} className={`reveal-${(i % 3) + 1} rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5`} data-testid={`card-stat-${label.toLowerCase().replaceAll(' ', '-')}`}><div className="flex items-start justify-between"><span className={`grid h-9 w-9 place-items-center rounded-lg ${accent}`}><Icon size={17}/></span><span className="font-code text-[10px] text-[#969a9f]">/ 0{i + 1}</span></div><p className="mt-8 font-display text-4xl">{value}</p><p className="mt-1 text-[11px] text-[#777a7d]">{label}</p></div>)}</div>
+    <div className="mt-8 grid gap-5 xl:grid-cols-[1.35fr_.65fr]"><div className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 md:p-6"><div className="flex items-center justify-between"><div><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#969a9f]">Continue learning</p><h2 className="mt-1 font-display text-2xl">Your workspace, in motion</h2></div><Link href="/sessions" className="text-[11px] font-semibold text-[#ee7558]" data-testid="link-all-sessions">View all <ArrowRight className="ml-1 inline" size={13}/></Link></div>{(d?.sessions ?? 0) === 0 ? <div className="mt-5"><Empty icon={Layers3} title="Start with a source" text="Create a learning session and add three examples to reveal a useful pattern." action={<Link href="/sessions" className="inline-flex items-center gap-2 rounded-lg bg-[#252936] px-4 py-2.5 text-[12px] font-semibold text-[#fffaf0]" data-testid="link-create-session-empty">Create session <ArrowRight size={14}/></Link>}/></div> : <div className="mt-5 rounded-lg bg-[#ebe5d8] p-4">You have active sessions.</div>}</div><div className="rounded-xl border border-[#ded9cb] bg-[#252936] p-5 text-[#f3efe4]"><div className="flex items-center gap-2 text-[#c9d9ae]"><Clock3 size={15}/><span className="font-code text-[10px] uppercase tracking-[.16em]">Recent activity</span></div>{d?.recentActivity?.length ? <div className="mt-5 space-y-4">{d.recentActivity.slice(0, 5).map(a => <div key={a.id} className="border-l border-[#ee7558] pl-3"><p className="text-[12px]">{a.label}</p><p className="mt-1 text-[10px] text-[#969a9f]">{a.detail}</p></div>)}</div> : <div className="mt-8"><p className="font-display text-2xl">Nothing here yet.</p><p className="mt-2 text-[11px] leading-relaxed text-[#969a9f]">Your first upload or generation will appear in this timeline.</p></div>}</div></div>
+  </div>;
+}
+
+function SessionsPage() {
+  const q = useListSessions(); const create = useCreateSession(); const qc = useQueryClient(); const [open, setOpen] = useState(false); const [title, setTitle] = useState('');
+  const submit = () => { if (!title.trim()) return; create.mutate({ data: { title } }, { onSuccess: (s) => { qc.invalidateQueries({ queryKey: getListSessionsQueryKey() }); setLocationSafe(`/sessions/${s.id}`); } }); };
+  if (q.isLoading) return <Loading label="Gathering your sessions"/>;
+  if (q.isError) return <ErrorState retry={() => q.refetch()}/>;
+  const sessions = (q.data as LearningSession[] | undefined) ?? [];
+  return <div className="reveal"><PageTitle eyebrow="Source library" title="Learning sessions" description="A session is a focused set of examples with one clear pattern to uncover." action={<Button variant="accent" onClick={() => setOpen(true)} data-testid="button-create-session"><Plus size={15}/> New session</Button>}/>{sessions.length === 0 ? <Empty icon={Layers3} title="Your first pattern starts here" text="Name a session around a kind of work you want to make better. Then bring the examples that show it at its best." action={<Button variant="dark" onClick={() => setOpen(true)} data-testid="button-create-first-session">Create learning session <ArrowRight size={14}/></Button>}/> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{sessions.map((s, i) => <Link href={`/sessions/${s.id}`} key={s.id} className="group rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 hover:-translate-y-0.5 hover:border-[#ee7558]" data-testid={`card-session-${s.id}`}><div className="flex items-start justify-between"><span className={`grid h-10 w-10 place-items-center rounded-lg ${i % 2 ? 'bg-[#dfead0]' : 'bg-[#fae0d4]'}`}><Layers3 size={18}/></span><Pill tone={s.status === 'analyzed' ? 'green' : s.status === 'analyzing' ? 'orange' : 'neutral'}>{s.status}</Pill></div><h3 className="mt-7 font-display text-2xl group-hover:text-[#ee7558]">{s.title}</h3><div className="mt-5 flex items-center justify-between text-[10px] text-[#777a7d]"><span>{s.exampleCount} examples</span><span>{new Date(s.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div></Link>)}</div>}{open && <Modal title="New learning session" onClose={() => setOpen(false)}><label className="text-[11px] font-semibold">Session name<input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Investor updates" className="mt-2 w-full rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-3 text-sm outline-none focus:border-[#ee7558]" data-testid="input-session-title"/></label><div className="mt-5 flex justify-end gap-2"><Button variant="quiet" onClick={() => setOpen(false)} data-testid="button-cancel-session">Cancel</Button><Button variant="accent" onClick={submit} disabled={create.isPending} data-testid="button-submit-session">{create.isPending ? 'Creating...' : 'Create session'}</Button></div></Modal>}</div>;
+}
+
+function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) { return <div className="fixed inset-0 z-50 grid place-items-center bg-[#252936]/45 p-5"><div className="w-full max-w-md rounded-2xl border border-[#ded9cb] bg-[#f8f4ea] p-6 shadow-2xl reveal"><div className="flex items-center justify-between"><h2 className="font-display text-2xl">{title}</h2><button onClick={onClose} aria-label="Close dialog" data-testid="button-close-dialog"><X size={18}/></button></div>{children}</div></div>; }
+function setLocationSafe(path: string) { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }
+
+function SessionPage() {
+  const params = useParams<{ id: string }>(); const id = Number(params.id); const q = useGetSession(id, { query: { queryKey: getGetSessionQueryKey(id) } }); const add = useAddExample(); const analyze = useAnalyzeSession(); const uploadUrl = useRequestUploadUrl(); const qc = useQueryClient(); const [drag, setDrag] = useState(false); const [busy, setBusy] = useState(false);
+  const onFiles = async (files: FileList | File[]) => { const list = Array.from(files); setBusy(true); for (const file of list) { const ext = file.name.split('.').pop()?.toLowerCase(); const fileType = ext === 'md' ? 'markdown' : ext === 'docx' ? 'docx' : ext === 'pdf' ? 'pdf' : 'txt'; try { const url = await new Promise<any>((resolve, reject) => uploadUrl.mutate({ data: { name: file.name, size: file.size, contentType: file.type || 'text/plain' } }, { onSuccess: resolve, onError: reject })); await fetch(url.uploadURL, { method: 'PUT', headers: { 'Content-Type': file.type || 'text/plain' }, body: file }); const content = file.type === 'text/plain' || fileType === 'markdown' ? await file.text() : ''; await new Promise<void>((resolve, reject) => add.mutate({ id, data: { filename: file.name, fileType: fileType as any, content, objectPath: url.objectPath } }, { onSuccess: () => resolve(), onError: reject })); } catch { /* The API returns the processing error state. */ } } setBusy(false); qc.invalidateQueries({ queryKey: getGetSessionQueryKey(id) }); qc.invalidateQueries({ queryKey: getListSessionsQueryKey() }); };
+  if (q.isLoading) return <Loading label="Opening learning session"/>;
+  if (q.isError || !q.data) return <ErrorState retry={() => q.refetch()}/>;
+  const detail = q.data as LearningSessionDetail; const ready = detail.examples.filter(e => e.processingStatus === 'ready').length;
+  return <div className="reveal"><Link href="/sessions" className="mb-7 inline-flex items-center gap-1 text-[11px] text-[#777a7d] hover:text-[#ee7558]" data-testid="link-back-sessions">← All sessions</Link><PageTitle eyebrow={`Session / ${detail.title}`} title={detail.title} description="Collect the source material. PatternAI will separate the signal from the surface." action={<Button variant="accent" onClick={() => analyze.mutate({ id }, { onSuccess: () => { qc.invalidateQueries({ queryKey: getGetSessionQueryKey(id) }); qc.invalidateQueries({ queryKey: getListProfilesQueryKey() }); } })} disabled={analyze.isPending || ready < 1} data-testid="button-analyze-session"><BrainCircuit size={15}/>{analyze.isPending ? 'Finding patterns...' : 'Analyze examples'}</Button>}/><div className="mb-6 grid gap-3 sm:grid-cols-3"><ProgressStep n="01" label="Source content" done={detail.examples.length > 0}/><ProgressStep n="02" label="Learn patterns" done={!!detail.profile}/><ProgressStep n="03" label="Create new work" done={false}/></div><div className="grid gap-5 xl:grid-cols-[1.1fr_.9fr]"><div className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 md:p-6"><div className="flex items-center justify-between"><div><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#969a9f]">Source content</p><h2 className="mt-1 font-display text-2xl">Your examples</h2></div><span className="font-code text-[11px] text-[#777a7d]">{detail.examples.length} / 3 minimum</span></div><label onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files) onFiles(e.dataTransfer.files); }} className={`mt-5 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-5 py-9 text-center transition-colors ${drag ? 'border-[#ee7558] bg-[#fae0d4]' : 'border-[#cfc9bb] bg-[#f3efe4] hover:border-[#ee7558]'}`} data-testid="dropzone-examples"><input type="file" multiple accept=".pdf,.docx,.txt,.md" className="hidden" onChange={e => e.target.files && onFiles(e.target.files)} data-testid="input-example-files"/><span className="grid h-11 w-11 place-items-center rounded-full bg-[#252936] text-[#f3efe4]"><UploadCloud size={19}/></span><span className="mt-3 text-[13px] font-semibold">{busy ? 'Uploading source...' : 'Drop examples here'}</span><span className="mt-1 text-[11px] text-[#777a7d]">PDF, DOCX, TXT, or Markdown</span></label><div className="mt-4 space-y-2">{detail.examples.map(e => <ExampleRow key={e.id} example={e}/>)}</div></div><ProfilePanel profile={detail.profile} sessionId={id}/></div></div>;
+}
+function ProgressStep({ n, label, done }: { n: string; label: string; done: boolean }) { return <div className={`flex items-center gap-3 rounded-lg border p-3 ${done ? 'border-[#c5d6b2] bg-[#eaf1e1]' : 'border-[#ded9cb] bg-[#f8f4ea]'}`}><span className={`font-code text-[10px] ${done ? 'text-[#55754c]' : 'text-[#969a9f]'}`}>{done ? '✓' : n}</span><span className={`text-[11px] font-semibold ${done ? 'text-[#55754c]' : 'text-[#777a7d]'}`}>{label}</span></div>; }
+function ExampleRow({ example }: { example: ExampleDocument }) { const processing = example.processingStatus !== 'ready'; return <div className="flex items-center gap-3 rounded-lg border border-[#ded9cb] bg-[#fffaf0] px-3 py-3" data-testid={`row-example-${example.id}`}><span className="grid h-8 w-8 place-items-center rounded bg-[#e8e2d5] text-[#ee7558]"><FileText size={15}/></span><div className="min-w-0 flex-1"><p className="truncate text-[12px] font-semibold">{example.filename}</p><p className="mt-0.5 text-[10px] text-[#969a9f]">{example.fileType.toUpperCase()}</p></div><Pill tone={processing ? 'orange' : 'green'}>{processing ? <><LoaderCircle size={10} className="animate-spin"/> Processing</> : <><Check size={10}/> Ready</>}</Pill></div>; }
+function ProfilePanel({ profile, sessionId }: { profile: PatternProfile | null; sessionId: number }) { const [editing, setEditing] = useState(false); const [summary, setSummary] = useState(profile?.summary ?? ''); const update = useUpdateProfile(); const save = useSaveProfile(); const qc = useQueryClient(); useEffect(() => setSummary(profile?.summary ?? ''), [profile?.id, profile?.summary]); if (!profile) return <div className="flex min-h-[350px] flex-col justify-between rounded-xl bg-[#252936] p-6 text-[#f3efe4]"><div><div className="flex items-center gap-2 text-[#c9d9ae]"><BrainCircuit size={17}/><span className="font-code text-[10px] uppercase tracking-[.16em]">Pattern profile</span></div><h2 className="mt-6 font-display text-4xl">The method is<br/><em className="text-[#ee7558]">still hidden.</em></h2><p className="mt-4 max-w-sm text-[12px] leading-relaxed text-[#aeb0b0]">Once your examples are ready, analyze this session to reveal the structure, voice, depth, and reasoning beneath them.</p></div><div className="mt-8 flex items-center gap-2 text-[10px] text-[#969a9f]"><Zap size={13} className="text-[#ee7558]"/> Profiles stay editable after analysis.</div></div>; return <div className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 md:p-6"><div className="flex items-start justify-between"><div><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#ee7558]">Learned pattern</p><h2 className="mt-1 font-display text-2xl">{profile.name}</h2></div><Pill tone={profile.isSaved ? 'green' : 'orange'}>{profile.isSaved ? 'Saved' : 'Draft'}</Pill></div>{editing ? <><textarea value={summary} onChange={e => setSummary(e.target.value)} className="mt-5 min-h-28 w-full rounded-lg border border-[#cfc9bb] bg-[#fffaf0] p-3 text-[12px] leading-relaxed outline-none focus:border-[#ee7558]" data-testid="textarea-profile-summary"/><div className="mt-3 flex justify-end gap-2"><Button variant="quiet" onClick={() => setEditing(false)} data-testid="button-cancel-profile">Cancel</Button><Button variant="dark" onClick={() => update.mutate({ id: profile.id, data: { summary } }, { onSuccess: () => { setEditing(false); qc.invalidateQueries({ queryKey: getGetSessionQueryKey(sessionId) }); qc.invalidateQueries({ queryKey: getListProfilesQueryKey() }); } })} data-testid="button-save-profile-edit"><Save size={14}/> Save changes</Button></div></> : <><p className="mt-5 text-[12px] leading-relaxed text-[#62656b]">{profile.summary || 'A pattern profile ready for your edits.'}</p><div className="mt-5 grid gap-2 sm:grid-cols-2">{[['Structure', profile.structure], ['Writing style', profile.writingStyle], ['Formatting', profile.formatting], ['Depth', profile.depth], ['Reasoning', profile.reasoningPatterns], ['Methodology', profile.methodology]].map(([label, value]) => <div key={label as string} className="rounded-lg bg-[#ebe5d8] p-3"><span className="text-[10px] font-semibold">{label as string}</span><p className="mt-1 line-clamp-2 text-[10px] text-[#777a7d]">{Object.values((value as object) || {}).join(' · ') || 'Not specified yet'}</p></div>)}</div><div className="mt-5 flex gap-2"><Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-profile"><PenLine size={14}/> Edit profile</Button>{!profile.isSaved && <Button variant="dark" onClick={() => save.mutate({ id: profile.id }, { onSuccess: () => { qc.invalidateQueries({ queryKey: getGetSessionQueryKey(sessionId) }); qc.invalidateQueries({ queryKey: getListProfilesQueryKey() }); } })} data-testid="button-save-profile"><Save size={14}/> Save for reuse</Button>}</div></>}</div>; }
+
+function ProfilesPage() { const q = useListProfiles(); if (q.isLoading) return <Loading label="Loading learned patterns"/>; if (q.isError) return <ErrorState retry={() => q.refetch()}/>; const profiles = (q.data as PatternProfile[] | undefined) ?? []; return <div className="reveal"><PageTitle eyebrow="Learned patterns" title="Pattern profiles" description="The reusable method extracted from your source content. Keep profiles specific, honest, and editable." action={<Link href="/generate" className="inline-flex items-center gap-2 rounded-lg bg-[#ee7558] px-4 py-2.5 text-[12px] font-bold text-[#fffaf0]" data-testid="link-generate-from-profile"><WandSparkles size={15}/> Create new work</Link>}/>{profiles.length === 0 ? <Empty icon={BrainCircuit} title="No profiles saved yet" text="Analyze a learning session, then save the profile when it feels like a method you would actually reuse." action={<Link href="/sessions" className="inline-flex items-center gap-2 rounded-lg bg-[#252936] px-4 py-2.5 text-[12px] font-semibold text-[#fffaf0]" data-testid="link-browse-sessions">Browse sessions <ArrowRight size={14}/></Link>}/> : <div className="grid gap-4 md:grid-cols-2">{profiles.map(p => <Link href={`/sessions/${p.sessionId}`} key={p.id} className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 hover:border-[#ee7558]" data-testid={`card-profile-${p.id}`}><div className="flex items-center justify-between"><div className="flex items-center gap-2 text-[10px] font-code uppercase tracking-[.13em] text-[#ee7558]"><BrainCircuit size={14}/> Profile</div><Pill tone="green">Saved</Pill></div><h2 className="mt-5 font-display text-3xl">{p.name}</h2><p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-[#777a7d]">{p.summary}</p><div className="mt-6 flex items-center justify-between border-t border-[#ded9cb] pt-4 text-[10px] text-[#777a7d]"><span>Updated {new Date(p.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span><span className="font-semibold text-[#ee7558]">Open profile <ArrowRight className="ml-1 inline" size={12}/></span></div></Link>)}</div>}</div>; }
+
+function GeneratePage() { const profilesQ = useListProfiles(); const create = useCreateGeneration(); const [, setLocation] = useLocation(); const [profileId, setProfileId] = useState(''); const [topic, setTopic] = useState(''); const [workType, setWorkType] = useState(''); const [instructions, setInstructions] = useState(''); const submit = () => { if (!profileId || !topic.trim() || !workType.trim()) return; create.mutate({ data: { profileId: Number(profileId), topic, workType, instructions } }, { onSuccess: d => setLocation(`/documents/${d.id}`) }); }; const profiles = (profilesQ.data as PatternProfile[] | undefined) ?? []; return <div className="reveal"><PageTitle eyebrow="New work" title={<>Make something<br/><em className="font-display text-[#ee7558]">original.</em></>} description="Choose the method. Bring a new subject. Keep the authorship."/><div className="grid gap-6 xl:grid-cols-[.78fr_1.22fr]"><div className="rounded-xl bg-[#252936] p-6 text-[#f3efe4] md:p-8"><span className="font-code text-[10px] uppercase tracking-[.18em] text-[#c9d9ae]">The separation</span><div className="mt-10 space-y-7"><div className="flex gap-4"><span className="font-code text-[11px] text-[#ee7558]">01</span><div><h3 className="text-[14px] font-semibold">Pattern</h3><p className="mt-1 text-[11px] leading-relaxed text-[#9fa1a1]">The structure you learned, carried forward.</p></div></div><div className="ml-5 h-5 border-l border-dashed border-[#555760]"/><div className="flex gap-4"><span className="font-code text-[11px] text-[#c9d9ae]">02</span><div><h3 className="text-[14px] font-semibold">Topic</h3><p className="mt-1 text-[11px] leading-relaxed text-[#9fa1a1]">The new ground you want to explore.</p></div></div><div className="ml-5 h-5 border-l border-dashed border-[#555760]"/><div className="flex gap-4"><span className="font-code text-[11px] text-[#f3efe4]">03</span><div><h3 className="text-[14px] font-semibold">Original work</h3><p className="mt-1 text-[11px] leading-relaxed text-[#9fa1a1]">A fresh result, checked against both.</p></div></div></div></div><div className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-6 md:p-8"><div className="grid gap-5"><label className="text-[11px] font-semibold">Pattern profile<select value={profileId} onChange={e => setProfileId(e.target.value)} className="mt-2 w-full rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-3 text-[12px] outline-none focus:border-[#ee7558]" data-testid="select-profile"><option value="">Choose a saved profile</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="text-[11px] font-semibold">New topic<input value={topic} onChange={e => setTopic(e.target.value)} placeholder="What should this work explore?" className="mt-2 w-full rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-3 text-[12px] outline-none focus:border-[#ee7558]" data-testid="input-generation-topic"/></label><label className="text-[11px] font-semibold">Work type<input value={workType} onChange={e => setWorkType(e.target.value)} placeholder="Brief, essay, strategy memo..." className="mt-2 w-full rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-3 text-[12px] outline-none focus:border-[#ee7558]" data-testid="input-work-type"/></label><label className="text-[11px] font-semibold">Direction <span className="font-normal text-[#969a9f]">(optional)</span><textarea value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="What should the work pay particular attention to?" className="mt-2 min-h-28 w-full resize-y rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-3 text-[12px] leading-relaxed outline-none focus:border-[#ee7558]" data-testid="textarea-generation-instructions"/></label><Button variant="accent" className="mt-1 w-full py-3" onClick={submit} disabled={create.isPending || !profileId || !topic || !workType} data-testid="button-generate">{create.isPending ? <><LoaderCircle size={15} className="animate-spin"/> Building from your pattern...</> : <><WandSparkles size={15}/> Generate original work</>}</Button>{!profiles.length && <p className="text-center text-[11px] text-[#777a7d]">No saved profiles? <Link href="/sessions" className="font-semibold text-[#ee7558]" data-testid="link-create-profile">Create one from a session.</Link></p>}</div></div></div></div>; }
+
+function DocumentsPage() { const q = useListGenerations(); if (q.isLoading) return <Loading label="Finding your work"/>; if (q.isError) return <ErrorState retry={() => q.refetch()}/>; const docs = (q.data as GeneratedDocument[] | undefined) ?? []; return <div className="reveal"><PageTitle eyebrow="Output library" title="Generated work" description="New work made with a learned method. Open any document to refine, evaluate, and export." action={<Link href="/generate" className="inline-flex items-center gap-2 rounded-lg bg-[#ee7558] px-4 py-2.5 text-[12px] font-bold text-[#fffaf0]" data-testid="link-new-generation"><Plus size={15}/> New generation</Link>}/>{docs.length === 0 ? <Empty icon={FileText} title="Your output shelf is empty" text="When you generate original work, it will live here with its quality summary and revision history." action={<Link href="/generate" className="inline-flex items-center gap-2 rounded-lg bg-[#252936] px-4 py-2.5 text-[12px] font-semibold text-[#fffaf0]" data-testid="link-first-generation">Make something new <ArrowRight size={14}/></Link>}/> : <div className="space-y-3">{docs.map(d => <Link href={`/documents/${d.id}`} key={d.id} className="flex flex-col gap-4 rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5 hover:border-[#ee7558] sm:flex-row sm:items-center" data-testid={`row-document-${d.id}`}><span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#dce7e7]"><FileText size={19}/></span><div className="min-w-0 flex-1"><h2 className="truncate font-display text-2xl">{d.title}</h2><p className="mt-1 truncate text-[11px] text-[#777a7d]">{d.workType} · {d.topic}</p></div><div className="flex items-center gap-4"><Pill tone={d.status === 'ready' || d.status === 'edited' ? 'green' : 'orange'}>{d.status}</Pill><ArrowRight size={16} className="text-[#969a9f]"/></div></Link>)}</div>}</div>; }
+
+function DocumentPage() { const params = useParams<{ id: string }>(); const id = Number(params.id); const q = useListGenerations(); const update = useUpdateGeneration(); const action = useApplySectionAction(); const qc = useQueryClient(); const doc = ((q.data as GeneratedDocument[] | undefined) ?? []).find(d => d.id === id); const [title, setTitle] = useState(''); const [content, setContent] = useState(''); const initialized = useRef(false); useEffect(() => { if (doc && !initialized.current) { initialized.current = true; setTitle(doc.title); setContent(doc.content); } }, [doc]); if (q.isLoading) return <Loading label="Opening document"/>; if (q.isError || !doc) return <ErrorState retry={() => q.refetch()}/>; const save = () => update.mutate({ id, data: { title, content } }, { onSuccess: () => qc.invalidateQueries({ queryKey: getListGenerationsQueryKey() }) }); const apply = (a: SectionActionInputAction) => action.mutate({ id, data: { section: content.slice(0, 100), action: a } }, { onSuccess: d => { setContent(d.content); qc.invalidateQueries({ queryKey: getListGenerationsQueryKey() }); } }); const qualities = [['Pattern match', doc.quality?.patternMatch ?? 0], ['Topic compliance', doc.quality?.topicCompliance ?? 0], ['Originality', doc.quality?.originality ?? 0], ['Completeness', doc.quality?.completeness ?? 0]]; return <div className="reveal"><Link href="/documents" className="mb-7 inline-flex items-center gap-1 text-[11px] text-[#777a7d] hover:text-[#ee7558]" data-testid="link-back-documents">← Generated work</Link><div className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><div className="mb-2 font-code text-[10px] uppercase tracking-[.18em] text-[#ee7558]">Editable document</div><input value={title} onChange={e => setTitle(e.target.value)} className="w-full max-w-2xl bg-transparent font-display text-[42px] leading-none outline-none md:text-[56px]" data-testid="input-document-title"/></div><div className="flex gap-2"><Button variant="outline" onClick={() => navigator.clipboard?.writeText(content)} data-testid="button-copy-document"><Copy size={14}/> Copy</Button><Button variant="dark" onClick={save} disabled={update.isPending} data-testid="button-save-document"><Save size={14}/> {update.isPending ? 'Saving...' : 'Save changes'}</Button><Button variant="accent" onClick={() => { const blob = new Blob([content], { type: 'text/plain' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${title || 'patternai-work'}.txt`; a.click(); URL.revokeObjectURL(a.href); }} data-testid="button-export-document"><Download size={14}/> Export</Button></div></div><div className="grid gap-5 xl:grid-cols-[1fr_300px]"><div className="rounded-xl border border-[#ded9cb] bg-[#fffaf0] p-6 shadow-sm md:p-10"><div className="mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-[#ded9cb] pb-4 text-[10px] text-[#969a9f]"><span>{doc.workType} · {doc.topic}</span><span className="font-code uppercase tracking-[.12em]">Draft / {doc.status}</span></div><textarea value={content} onChange={e => setContent(e.target.value)} className="min-h-[600px] w-full resize-none bg-transparent font-serif text-[18px] leading-[1.65] text-[#353740] outline-none" data-testid="textarea-document-content"/><div className="mt-7 border-t border-[#ded9cb] pt-5"><p className="mb-3 text-[10px] font-code uppercase tracking-[.15em] text-[#969a9f]">Section actions</p><div className="flex flex-wrap gap-2">{(['expand', 'shorten', 'clarify', 'regenerate'] as SectionActionInputAction[]).map(a => <Button key={a} variant="outline" onClick={() => apply(a)} disabled={action.isPending} data-testid={`button-section-${a}`}>{action.isPending && <LoaderCircle size={13} className="animate-spin"/>}{a}</Button>)}</div></div></div><div className="space-y-4"><div className="rounded-xl bg-[#252936] p-5 text-[#f3efe4]"><div className="flex items-center justify-between"><div className="flex items-center gap-2 text-[#c9d9ae]"><Target size={15}/><span className="font-code text-[10px] uppercase tracking-[.16em]">Quality summary</span></div><span className="font-display text-3xl text-[#ee7558]">{Math.round(qualities.reduce((a, [,v]) => a + Number(v), 0) / qualities.length)}%</span></div><div className="mt-6 space-y-4">{qualities.map(([label, value]) => <div key={label as string}><div className="mb-1 flex justify-between text-[10px]"><span className="text-[#c6c7c2]">{label as string}</span><span>{value as number}%</span></div><div className="h-1 rounded-full bg-[#4a4c55]"><div className="h-1 rounded-full bg-[#c9d9ae]" style={{ width: `${value}%` }}/></div></div>)}</div></div><div className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-5"><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#969a9f]">Notes from the check</p>{doc.quality?.notes?.length ? <ul className="mt-4 space-y-3">{doc.quality.notes.map((n, i) => <li key={i} className="flex gap-2 text-[11px] leading-relaxed text-[#62656b]"><Check size={13} className="mt-0.5 shrink-0 text-[#71905e]"/>{n}</li>)}</ul> : <p className="mt-4 text-[11px] text-[#777a7d]">Your quality notes will appear here after generation.</p>}</div></div></div></div>; }
+
+function SettingsPage() { const [saved, setSaved] = useState(false); return <div className="reveal max-w-3xl"><PageTitle eyebrow="Workspace" title="Settings" description="Keep your PatternAI workspace feeling like yours."/><div className="space-y-4"><section className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-6"><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#ee7558]">Account</p><div className="mt-5 flex items-center gap-4"><div className="grid h-12 w-12 place-items-center rounded-full bg-[#c9d9ae] font-semibold">AR</div><div><h2 className="font-display text-2xl">Ari Reed</h2><p className="text-[12px] text-[#777a7d]">ari@patternai.workspace</p></div><Button variant="outline" className="ml-auto" onClick={() => setSaved(true)} data-testid="button-edit-account"><PenLine size={14}/> Edit</Button></div></section><section className="rounded-xl border border-[#ded9cb] bg-[#f8f4ea] p-6"><p className="font-code text-[10px] uppercase tracking-[.16em] text-[#ee7558]">Preferences</p><div className="mt-5 divide-y divide-[#ded9cb]"><div className="flex items-center justify-between py-4"><div><p className="text-[13px] font-semibold">Quality notes</p><p className="mt-1 text-[11px] text-[#777a7d]">Show the evaluator's notes with every generated work.</p></div><button className="h-6 w-11 rounded-full bg-[#252936] p-1" onClick={() => setSaved(true)} aria-label="Toggle quality notes" data-testid="toggle-quality-notes"><span className="ml-auto block h-4 w-4 rounded-full bg-[#c9d9ae]"/></button></div><div className="flex items-center justify-between py-4"><div><p className="text-[13px] font-semibold">Default export format</p><p className="mt-1 text-[11px] text-[#777a7d]">Choose what Download uses for new documents.</p></div><select className="rounded-lg border border-[#cfc9bb] bg-[#fffaf0] px-3 py-2 text-[11px]" data-testid="select-export-format"><option>Plain text</option><option>Markdown</option></select></div></div></section>{saved && <p className="text-[11px] text-[#55754c]" data-testid="status-settings-saved"><Check size={13} className="mr-1 inline"/> Preferences saved locally.</p>}</div></div>; }
+
+function SignInPage() { return <div className="flex min-h-[100dvh] items-center justify-center bg-[#252936] px-4 py-10"><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`}/></div>; }
+function SignUpPage() { return <div className="flex min-h-[100dvh] items-center justify-center bg-[#252936] px-4 py-10"><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`}/></div>; }
+
+function HomeRedirect() {
+  const { isLoaded, isSignedIn } = useAuth();
+  if (!isLoaded) return <div className="min-h-[100dvh] bg-[#252936]"/>;
+  return isSignedIn ? <Redirect to="/dashboard"/> : <Landing/>;
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const prevUserId = useRef<string | null | undefined>(undefined);
+  useEffect(() => addListener(({ user }) => {
+    const userId = user?.id ?? null;
+    if (prevUserId.current !== undefined && prevUserId.current !== userId) queryClient.clear();
+    prevUserId.current = userId;
+  }), [addListener]);
+  return null;
+}
+
+function ClerkRoutes() {
+  const [, setLocation] = useLocation();
+  return <ClerkProvider
+    publishableKey={clerkPubKey}
+    proxyUrl={clerkProxyUrl}
+    appearance={clerkAppearance}
+    signInUrl={`${basePath}/sign-in`}
+    signUpUrl={`${basePath}/sign-up`}
+    localization={{ signIn: { start: { title: 'Welcome back', subtitle: 'Return to your pattern workspace' } }, signUp: { start: { title: 'Create your workspace', subtitle: 'Start making your method visible' } } }}
+    routerPush={to => setLocation(stripBase(to))}
+    routerReplace={to => setLocation(stripBase(to), { replace: true })}
+  >
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <ClerkQueryClientCacheInvalidator/>
+      <Switch>
+        <Route path="/" component={HomeRedirect}/>
+        <Route path="/sign-in/*?" component={SignInPage}/>
+        <Route path="/sign-up/*?" component={SignUpPage}/>
+        <Route path="/dashboard"><Shell><DashboardPage/></Shell></Route>
+        <Route path="/sessions" component={() => <Shell><SessionsPage/></Shell>}/>
+        <Route path="/sessions/:id" component={() => <Shell><SessionPage/></Shell>}/>
+        <Route path="/profiles" component={() => <Shell><ProfilesPage/></Shell>}/>
+        <Route path="/generate" component={() => <Shell><GeneratePage/></Shell>}/>
+        <Route path="/documents" component={() => <Shell><DocumentsPage/></Shell>}/>
+        <Route path="/documents/:id" component={() => <Shell><DocumentPage/></Shell>}/>
+        <Route path="/settings" component={() => <Shell><SettingsPage/></Shell>}/>
+        <Route component={() => <div className="p-10">Not found</div>}/>
+      </Switch>
     </QueryClientProvider>
-  );
+  </ClerkProvider>;
 }
 
+function App() { return <TooltipProvider><WouterRouter base={basePath}><ErrorBoundary><ClerkRoutes/></ErrorBoundary></WouterRouter><Toaster/></TooltipProvider>; }
 export default App;

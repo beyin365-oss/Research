@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: patternai
+    description: PatternAI learning and generation operations
+  - name: storage
+    description: Private document upload operations
 paths:
   /healthz:
     get:
@@ -24,7 +28,273 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [patternai]
+      summary: Get dashboard summary
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /sessions:
+    get:
+      operationId: listSessions
+      tags: [patternai]
+      summary: List learning sessions
+      responses:
+        "200":
+          description: Learning sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningSession"
+    post:
+      operationId: createSession
+      tags: [patternai]
+      summary: Create a learning session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionInput"
+      responses:
+        "201":
+          description: Learning session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningSession"
+  /sessions/{id}:
+    get:
+      operationId: getSession
+      tags: [patternai]
+      summary: Get a learning session
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Learning session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningSessionDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /sessions/{id}/examples:
+    post:
+      operationId: addExample
+      tags: [patternai]
+      summary: Add an uploaded example to a learning session
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExampleInput"
+      responses:
+        "201":
+          description: Example added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExampleDocument"
+  /sessions/{id}/analyze:
+    post:
+      operationId: analyzeSession
+      tags: [patternai]
+      summary: Analyze examples and extract a reusable pattern profile
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Extracted pattern profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternProfile"
+  /profiles:
+    get:
+      operationId: listProfiles
+      tags: [patternai]
+      summary: List saved pattern profiles
+      responses:
+        "200":
+          description: Pattern profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PatternProfile"
+  /profiles/{id}:
+    patch:
+      operationId: updateProfile
+      tags: [patternai]
+      summary: Edit a pattern profile
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternProfile"
+  /profiles/{id}/save:
+    post:
+      operationId: saveProfile
+      tags: [patternai]
+      summary: Save a pattern profile for future generations
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatternProfile"
+  /generations:
+    get:
+      operationId: listGenerations
+      tags: [patternai]
+      summary: List generated work
+      responses:
+        "200":
+          description: Generated documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GeneratedDocument"
+    post:
+      operationId: createGeneration
+      tags: [patternai]
+      summary: Generate original work from a topic and pattern profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerationInput"
+      responses:
+        "201":
+          description: Generated document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneratedDocument"
+  /generations/{id}:
+    patch:
+      operationId: updateGeneration
+      tags: [patternai]
+      summary: Edit a generated document
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerationUpdate"
+      responses:
+        "200":
+          description: Updated generated document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneratedDocument"
+  /generations/{id}/section-action:
+    post:
+      operationId: applySectionAction
+      tags: [patternai]
+      summary: Regenerate or refine one section
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SectionActionInput"
+      responses:
+        "200":
+          description: Updated generated document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneratedDocument"
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [storage]
+      summary: Request a private upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Presigned upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+  /storage/objects/{objectPath}:
+    get:
+      operationId: getStorageObject
+      tags: [storage]
+      summary: Serve a private uploaded object
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object content
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +303,180 @@ components:
           type: string
       required:
         - status
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Dashboard:
+      type: object
+      required: [sessions, examples, profiles, generations, recentActivity]
+      properties:
+        sessions: { type: integer }
+        examples: { type: integer }
+        profiles: { type: integer }
+        generations: { type: integer }
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/Activity"
+    Activity:
+      type: object
+      required: [id, label, detail, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+        detail: { type: string }
+        createdAt: { type: string, format: date-time }
+    LearningSession:
+      type: object
+      required: [id, title, status, exampleCount, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        status:
+          type: string
+          enum: [draft, analyzing, analyzed]
+        exampleCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    LearningSessionDetail:
+      allOf:
+        - $ref: "#/components/schemas/LearningSession"
+        - type: object
+          required: [examples, profile]
+          properties:
+            examples:
+              type: array
+              items:
+                $ref: "#/components/schemas/ExampleDocument"
+            profile:
+              anyOf:
+                - $ref: "#/components/schemas/PatternProfile"
+                - type: "null"
+    ExampleDocument:
+      type: object
+      required: [id, sessionId, filename, fileType, status, processingStatus, content, createdAt]
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        filename: { type: string }
+        fileType:
+          type: string
+          enum: [pdf, docx, txt, markdown]
+        status:
+          type: string
+          enum: [uploaded, failed]
+        processingStatus:
+          type: string
+          enum: [queued, processing, ready]
+        content: { type: string }
+        createdAt: { type: string, format: date-time }
+    SessionInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+    ExampleInput:
+      type: object
+      required: [filename, fileType, content]
+      properties:
+        filename: { type: string, minLength: 1 }
+        fileType:
+          type: string
+          enum: [pdf, docx, txt, markdown]
+        content: { type: string }
+        objectPath:
+          type: ["string", "null"]
+    PatternProfile:
+      type: object
+      required: [id, sessionId, name, summary, structure, writingStyle, formatting, depth, reasoningPatterns, methodology, isSaved, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        sessionId: { type: integer }
+        name: { type: string }
+        summary: { type: string }
+        structure: { type: object, additionalProperties: true }
+        writingStyle: { type: object, additionalProperties: true }
+        formatting: { type: object, additionalProperties: true }
+        depth: { type: object, additionalProperties: true }
+        reasoningPatterns: { type: object, additionalProperties: true }
+        methodology: { type: object, additionalProperties: true }
+        isSaved: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProfileUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        summary: { type: string }
+        structure: { type: object, additionalProperties: true }
+        writingStyle: { type: object, additionalProperties: true }
+        formatting: { type: object, additionalProperties: true }
+        depth: { type: object, additionalProperties: true }
+        reasoningPatterns: { type: object, additionalProperties: true }
+        methodology: { type: object, additionalProperties: true }
+    GenerationInput:
+      type: object
+      required: [topic, workType, instructions, profileId]
+      properties:
+        topic: { type: string, minLength: 1 }
+        workType: { type: string, minLength: 1 }
+        instructions: { type: string }
+        profileId: { type: integer, minimum: 1 }
+    GenerationUpdate:
+      type: object
+      required: [title, content]
+      properties:
+        title: { type: string }
+        content: { type: string }
+    SectionActionInput:
+      type: object
+      required: [section, action]
+      properties:
+        section: { type: string }
+        action:
+          type: string
+          enum: [regenerate, expand, shorten, clarify, change-tone]
+        instruction: { type: string }
+    GeneratedDocument:
+      type: object
+      required: [id, title, topic, workType, content, profileId, status, quality, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        topic: { type: string }
+        workType: { type: string }
+        content: { type: string }
+        profileId: { type: integer }
+        status:
+          type: string
+          enum: [generating, ready, edited]
+        quality:
+          type: object
+          required: [patternMatch, topicCompliance, originality, completeness, notes]
+          properties:
+            patternMatch: { type: integer }
+            topicCompliance: { type: integer }
+            originality: { type: integer }
+            completeness: { type: integer }
+            notes:
+              type: array
+              items: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1 }
+        size: { type: integer, minimum: 1 }
+        contentType: { type: string, minLength: 1 }
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL: { type: string, format: uri }
+        objectPath: { type: string }
 
