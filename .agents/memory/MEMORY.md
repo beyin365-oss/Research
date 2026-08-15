@@ -1,0 +1,1 @@
+- [Render pnpm setup](render-pnpm.md) — use Render's preinstalled pnpm; Corepack may fail because `/usr/bin` is read-only.

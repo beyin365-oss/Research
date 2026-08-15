@@ -2,7 +2,7 @@ services:
   - type: web
     name: patternai
     runtime: node
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm run build
+    buildCommand: pnpm install --frozen-lockfile && pnpm run build
     startCommand: pnpm start
     healthCheckPath: /api/healthz
     envVars:

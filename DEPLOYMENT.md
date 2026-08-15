@@ -7,7 +7,6 @@ PatternAI can run as a single Node web service on Render, Railway, Fly.io, or an
 From the repository root:
 
 ```bash
-corepack enable
 pnpm install --frozen-lockfile
 pnpm run build
 pnpm start
@@ -30,7 +29,7 @@ Required environment variables:
 
 The included `render.yaml` uses:
 
-- Build: `corepack enable && pnpm install --frozen-lockfile && pnpm run build`
+- Build: `pnpm install --frozen-lockfile && pnpm run build`
 - Start: `pnpm start`
 - Health check: `/api/healthz`
 
