@@ -1,7 +1,6 @@
 import { getAuth } from "@clerk/express";
 import type { NextFunction, Request, Response } from "express";
-import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { repository } from "@workspace/db";
 
 export type AuthenticatedRequest = Request & { userId: string; localUserId: number };
 
@@ -14,11 +13,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 
   try {
-    const [user] = await db
-      .insert(usersTable)
-      .values({ clerkUserId: userId })
-      .onConflictDoUpdate({ target: usersTable.clerkUserId, set: { clerkUserId: userId } })
-      .returning();
+    const user = await repository.ensureUser(userId);
     (req as AuthenticatedRequest).userId = userId;
     (req as AuthenticatedRequest).localUserId = user.id;
     next();
