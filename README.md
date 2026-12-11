@@ -8,6 +8,18 @@ Instead of simply copying the style or content of an existing document, PatternA
 
 It then uses the extracted patterns to help users create original documents while maintaining their preferred approach to writing.
 
+📌 Deployment Status
+
+Temporarily Suspended
+
+PatternAI is currently suspended and is not available as a live application.
+
+The suspension is temporary and does not mean the project has been abandoned. Its source code and technical documentation remain available for review.
+
+Redeployment is planned when sufficient hosting resources are available.
+
+The project remains part of the ongoing development portfolio.
+
 ✨ Core Features
 
 📚 Document Analysis
